@@ -1,0 +1,92 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account information and profile details",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Unique user ID" },
+        "name": { "type": "string", "description": "Full name of the user" },
+        "email": { "type": "string", "description": "Email address" },
+        "phone": { "type": "string", "description": "Phone number" },
+        "role": { "type": "string", "enum": ["user", "admin"], "description": "Access control role" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when the user account was created" }
+      },
+      "required": ["userId", "name", "email", "role", "createdAt"]
+    },
+    "MenuItem": {
+      "title": "Menu Item",
+      "description": "Food or beverage item available on the menu",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "description": "Unique menu item ID" },
+        "name": { "type": "string", "description": "Name of the dish" },
+        "description": { "type": "string", "description": "Description of the dish" },
+        "price": { "type": "number", "description": "Price in USD" },
+        "category": { "type": "string", "enum": ["appetizers", "mains", "desserts", "beverages"], "description": "Food category" },
+        "image": { "type": "string", "description": "URL of the food image" },
+        "dietaryTags": { "type": "array", "description": "Dietary attributes such as Vegan, Gluten-Free" },
+        "ingredients": { "type": "array", "description": "List of key ingredients" },
+        "spiceLevel": { "type": "number", "description": "Spice meter from 0 (none) to 3 (extremely hot)" },
+        "isFeatured": { "type": "boolean", "description": "Whether the dish is featured on the landing page" },
+        "isAvailable": { "type": "boolean", "description": "Whether the item is currently in stock" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "name", "description", "price", "category", "image", "dietaryTags", "ingredients", "spiceLevel", "isFeatured", "isAvailable", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "An online food order for pickup or delivery",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "description": "Unique order ID" },
+        "userId": { "type": "string", "description": "UID of the user who placed the order" },
+        "items": { "type": "array", "description": "List of ordered items with quantities and customizations" },
+        "total": { "type": "number", "description": "Total checkout price" },
+        "status": { "type": "string", "enum": ["pending", "preparing", "ready", "delivered", "cancelled"], "description": "Current tracking status" },
+        "contactNumber": { "type": "string", "description": "Phone number to contact for this order" },
+        "notes": { "type": "string", "description": "Special preparation notes" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "userId", "items", "total", "status", "contactNumber", "createdAt", "updatedAt"]
+    },
+    "Reservation": {
+      "title": "Table Reservation",
+      "description": "A table booking request at the restaurant",
+      "type": "object",
+      "properties": {
+        "reservationId": { "type": "string", "description": "Unique reservation ID" },
+        "userId": { "type": "string", "description": "UID of the user who booked, if authenticated" },
+        "name": { "type": "string", "description": "Name for the booking" },
+        "phone": { "type": "string", "description": "Phone number for confirmation" },
+        "email": { "type": "string", "description": "Email address for confirmation" },
+        "date": { "type": "string", "description": "Booking date (YYYY-MM-DD)" },
+        "timeSlot": { "type": "string", "description": "Time slot of the booking" },
+        "guestsCount": { "type": "number", "description": "Number of guests" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "cancelled", "completed"], "description": "Status of the table booking" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reservationId", "name", "phone", "email", "date", "timeSlot", "guestsCount", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User accounts collection"
+    },
+    "menu_items/{itemId}": {
+      "schema": "MenuItem",
+      "description": "Available food and drink items on the restaurant menu"
+    },
+    "orders/{orderId}": {
+      "schema": "Order",
+      "description": "Customer order history and status"
+    },
+    "reservations/{reservationId}": {
+      "schema": "Reservation",
+      "description": "Restaurant table bookings"
+    }
+  }
+}

@@ -1,0 +1,147 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Pillar 1)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- REUSABLE SECURITY PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'msosman754@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- VALIDATION BLUEPRINTS (Pillar 2) ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['userId', 'name', 'email', 'role', 'createdAt'])
+        && data.keys().size() >= 5 && data.keys().size() <= 6
+        && data.userId is string && data.userId.size() <= 128
+        && data.name is string && data.name.size() <= 128
+        && data.email is string && data.email.size() <= 128
+        && (!data.keys().hasAll(['phone']) || data.phone is string)
+        && data.role in ['user', 'admin']
+        && (data.createdAt == request.time || data.createdAt is string);
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['itemId', 'name', 'description', 'price', 'category', 'image', 'dietaryTags', 'ingredients', 'spiceLevel', 'isFeatured', 'isAvailable', 'createdAt'])
+        && data.keys().size() == 12
+        && data.itemId is string && data.itemId.size() <= 128
+        && data.name is string && data.name.size() <= 128
+        && data.description is string && data.description.size() <= 1000
+        && data.price is number && data.price >= 0
+        && data.category in ['appetizers', 'mains', 'desserts', 'beverages']
+        && data.image is string
+        && data.dietaryTags is list
+        && data.ingredients is list
+        && data.spiceLevel is number && data.spiceLevel >= 0 && data.spiceLevel <= 3
+        && data.isFeatured is bool
+        && data.isAvailable is bool
+        && (data.createdAt == request.time || data.createdAt is string);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['orderId', 'userId', 'items', 'total', 'status', 'contactNumber', 'createdAt', 'updatedAt'])
+        && data.keys().size() <= 9
+        && data.orderId is string && data.orderId.size() <= 128
+        && data.userId is string && data.userId.size() <= 128
+        && data.items is list
+        && data.total is number && data.total >= 0
+        && data.status in ['pending', 'preparing', 'ready', 'delivered', 'cancelled']
+        && data.contactNumber is string && data.contactNumber.size() <= 32
+        && (data.createdAt == request.time || data.createdAt is string)
+        && (data.updatedAt == request.time || data.updatedAt is string);
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll(['reservationId', 'name', 'phone', 'email', 'date', 'timeSlot', 'guestsCount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().size() <= 11
+        && data.reservationId is string && data.reservationId.size() <= 128
+        && data.name is string && data.name.size() <= 128
+        && data.phone is string && data.phone.size() <= 32
+        && data.email is string && data.email.size() <= 128
+        && data.date is string && data.date.size() == 10
+        && data.timeSlot is string && data.timeSlot.size() <= 32
+        && data.guestsCount is number && data.guestsCount > 0 && data.guestsCount <= 50
+        && data.status in ['pending', 'confirmed', 'cancelled', 'completed']
+        && (data.createdAt == request.time || data.createdAt is string)
+        && (data.updatedAt == request.time || data.updatedAt is string);
+    }
+
+    // --- COLLECTIONS SECURITY MATRICES ---
+
+    // 1. Users Profile
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) && incoming().role == existing().role;
+      allow delete: if isAdmin();
+    }
+
+    // 2. Menu Items
+    match /menu_items/{itemId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidMenuItem(incoming());
+      allow update: if isAdmin() && isValidMenuItem(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // 3. Orders (Pillar 8 - Secure List Queries)
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidOrder(incoming());
+      allow update: if isSignedIn() && (
+        isAdmin() || (
+          resource.data.userId == request.auth.uid && 
+          incoming().userId == request.auth.uid && 
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && 
+          incoming().status == 'cancelled' && 
+          existing().status == 'pending'
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 4. Reservations
+    match /reservations/{reservationId} {
+      allow get: if true; // allow checking status of reservation
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidReservation(incoming()) && (
+        !incoming().keys().hasAll(['userId']) || 
+        incoming().userId == null || 
+        incoming().userId == request.auth.uid
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() && 
+        resource.data.userId == request.auth.uid && 
+        incoming().userId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        incoming().status == 'cancelled' &&
+        existing().status == 'pending'
+      );
+      allow delete: if isAdmin();
+    }
+  }
+}
